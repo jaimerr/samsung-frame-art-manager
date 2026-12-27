@@ -18,6 +18,7 @@ env/
 
 # Project specific
 uploads/
+cuadros.json
 processed/
 thumbnails/
 config.json

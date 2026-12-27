@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Cuadros - Frame Art Manager{% endblock %}
+{% block content %}
+<div class="cuadros-page">
+    <h1 class="page-title">Cuadros</h1>
+    <p class="page-subtitle">Sube una colección entera y conviértela en carrusel. El título, el autor, el estilo y la serie salen del manifest y del nombre de la colección.</p>
+
+    <form id="import-form" class="import-form">
+        <label>Carpeta de la colección
+            <input type="text" id="theme-dir" name="theme_dir" placeholder="/Users/.../Frame/08-Vintage-Travel-and-National-Park-Posters" required>
+        </label>
+        <label>Variante
+            <select id="variant" name="variant">
+                <option value="washi">washi</option>
+                <option value="sumi">sumi</option>
+            </select>
+        </label>
+        <button type="submit" class="btn btn-primary">Subir en bloque</button>
+    </form>
+    <p id="import-status" class="import-status"></p>
+
+    <div id="collections"></div>
+    <div id="carousel-result" class="carousel-result"></div>
+</div>
+{% endblock %}
+{% block extra_styles %}
+<style>
+    .cuadros-page { max-width: 1100px; margin: 0 auto; }
+    .import-form { display: flex; gap: 12px; flex-wrap: wrap; align-items: end; margin: 24px 0; }
+    .import-form label { display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+    .import-form input, .import-form select { min-width: 280px; padding: 10px 12px; border-radius: 8px; border: 1px solid #ddd; }
+    .import-status { min-height: 1.4em; }
+    .collection-block { margin: 28px 0; }
+    .collection-head { display: flex; justify-content: space-between; gap: 12px; align-items: center; }
+    .cuadro-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 16px; margin-top: 12px; }
+    .cuadro-card { background: #fff; color: #1c1917; border-radius: 12px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+    .cuadro-card img { width: 100%; aspect-ratio: 9/16; object-fit: cover; background: #eee; }
+    .cuadro-meta { padding: 10px 12px 14px; font-size: 13px; line-height: 1.45; color: #1c1917; }
+    .cuadro-meta strong { display: block; font-size: 14px; color: #1c1917; margin-bottom: 4px; }
+    .cuadro-meta div { color: #44403c; }
+    .carousel-result { margin-top: 16px; color: #f5f5f5; }
+</style>
+{% endblock %}
+{% block scripts %}
+<script>
+async function loadCuadros() {
+    const data = await fetch('/api/cuadros').then(r => r.json());
+    const root = document.getElementById('collections');
+    if (!data.collections.length) {
+        root.innerHTML = '<p>Todavía no hay colecciones.</p>';
+        return;
+    }
+    root.innerHTML = data.collections.map(coll => {
+        const cards = data.artworks.filter(item => item.collection_id === coll.id).map(item => `
+            <article class="cuadro-card">
+                <img src="/uploads/${item.filename}" alt="${item.titulo}">
+                <div class="cuadro-meta">
+                    <strong>${item.titulo}</strong>
+                    <div>Autor: ${item.autor || '—'}</div>
+                    <div>Estilo: ${item.estilo || '—'}</div>
+                    <div>Serie: ${item.serie || '—'}</div>
+                </div>
+            </article>
+        `).join('');
+        return `<section class="collection-block">
+            <div class="collection-head">
+                <h2>${coll.name}</h2>
+                <button class="btn btn-primary" onclick="convertCollection('${coll.id}')">Convertir en carrusel</button>
+            </div>
+            <div class="cuadro-grid">${cards}</div>
+        </section>`;
+    }).join('');
+}
+
+document.getElementById('import-form').addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const status = document.getElementById('import-status');
+    status.textContent = 'Subiendo la colección…';
+    const response = await fetch('/api/cuadros/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+            theme_dir: document.getElementById('theme-dir').value,
+            variant: document.getElementById('variant').value
+        })
+    });
+    const result = await response.json();
+    if (!response.ok) {
+        status.textContent = result.error || 'No se pudo subir la colección.';
+        return;
+    }
+    status.textContent = `Subidos ${result.count} cuadros de ${result.collection_name}.`;
+    await loadCuadros();
+});
+
+async function convertCollection(collectionId) {
+    const response = await fetch(`/api/cuadros/${collectionId}/carousel`, { method: 'POST' });
+    const result = await response.json();
+    const box = document.getElementById('carousel-result');
+    if (!response.ok) {
+        box.textContent = result.error || 'No se pudo crear el carrusel.';
+        return;
+    }
+    box.innerHTML = `<p>Carrusel <strong>${result.carousel.name}</strong> con ${result.carousel.items.length} cuadros.</p>`;
+}
+
+loadCuadros();
+</script>
+{% endblock %}

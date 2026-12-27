@@ -18,6 +18,8 @@ from dotenv import load_dotenv
 
 from image_utils import ImageProcessor, is_valid_image, get_supported_formats, convert_heic_to_jpeg, is_heic_file
 from frame_tv import get_frame_manager, SAMSUNGTVWS_AVAILABLE
+from cuadros import convert_collection, import_theme, list_cuadros
+from frame_carousel import CarouselError
 
 # Load environment variables
 load_dotenv()
@@ -189,6 +191,63 @@ def index():
                          config=config,
                          tv_connected=frame_manager is not None and frame_manager.is_connected(),
                          samsungtvws_available=SAMSUNGTVWS_AVAILABLE)
+
+
+@app.route('/cuadros')
+def cuadros_page():
+    """Bulk artwork collections."""
+    config = load_config()
+    return render_template(
+        'cuadros.html',
+        config=config,
+        tv_connected=frame_manager is not None and frame_manager.is_connected(),
+        samsungtvws_available=SAMSUNGTVWS_AVAILABLE,
+    )
+
+
+@app.route('/api/cuadros')
+def api_cuadros():
+    return jsonify(list_cuadros())
+
+
+@app.route('/api/cuadros/import', methods=['POST'])
+def api_cuadros_import():
+    data = request.get_json() or {}
+    theme_dir = (data.get('theme_dir') or '').strip()
+    variant = (data.get('variant') or 'washi').strip()
+    if not theme_dir:
+        return jsonify({"error": "Hace falta la carpeta de la colección."}), 400
+    if variant not in {'washi', 'sumi'}:
+        return jsonify({"error": "La variante tiene que ser washi o sumi."}), 400
+    try:
+        result = import_theme(
+            theme_dir,
+            variant=variant,
+            upload_folder=UPLOAD_FOLDER,
+            thumbnail_folder=THUMBNAILS_FOLDER,
+            make_thumbnail=image_processor.create_thumbnail,
+        )
+    except CarouselError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception as exc:
+        logger.error(f"Cuadro import failed: {exc}")
+        return jsonify({"error": str(exc)}), 500
+
+    collections_data = load_collections()
+    collections_data['collections'][result['collection_id']] = {"name": result['collection_name']}
+    for artwork in result['artworks']:
+        collections_data['image_assignments'][artwork['filename']] = result['collection_id']
+    save_collections(collections_data)
+    return jsonify(result)
+
+
+@app.route('/api/cuadros/<collection_id>/carousel', methods=['POST'])
+def api_cuadros_carousel(collection_id):
+    try:
+        carousel = convert_collection(collection_id)
+    except CarouselError as exc:
+        return jsonify({"error": str(exc)}), 400
+    return jsonify({"success": True, "carousel": carousel})
 
 
 @app.route('/settings')
