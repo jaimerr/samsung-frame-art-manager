@@ -63,7 +63,26 @@ This library is required for TV communication:
 pip install "git+https://github.com/xchwarze/samsung-tv-ws-api.git#egg=samsungtvws[async,encrypted]"
 ```
 
+## Bulk carousel upload
+
+Claude collections live in theme folders with a `carousel.json`. One command uploads the whole set:
+
+```bash
+python3 frame_carousel.py upload \
+  "$HOME/Documents/Familia MRR/Rivendell/Frame/08-Vintage-Travel-and-National-Park-Posters" \
+  --tv 192.168.1.50 --variant washi --interval 20 --replace
+```
+
+```bash
+python3 frame_carousel.py list
+python3 frame_carousel.py switch 08-vintage-travel-and-national-park-posters --variant sumi --tv 192.168.1.50
+python3 frame_carousel.py remove 08-vintage-travel-and-national-park-posters --tv 192.168.1.50
+```
+
+`--dry-run` prints the files and changes nothing. The first connection shows an Allow prompt on the TV. The token stays in `~/.frame-carousel/token.txt`. Images are uploaded as they are, portrait 2160×3840, with `matte="none"`.
+
 ## Usage
+
 
 ### Start the Application
 
